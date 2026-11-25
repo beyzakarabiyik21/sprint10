@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { formatDate, parseDate } from "../utils/date.js";
 
 const eventSchema = new mongoose.Schema(
   {
@@ -9,12 +10,13 @@ const eventSchema = new mongoose.Schema(
       enum: ["Seminer", "Atölye", "Söyleşi", "Yarışma"],
     },
     capacity: { type: Number, min: 0, default: 0 },
-    date: { type: String, required: true },
+    // API "GG-AA-YYYY" alır/verir, veritabanında Date tutulur (doğru sıralama için)
+    date: { type: Date, required: true, set: parseDate, get: formatDate },
     time: { type: String, default: "" },
     location: { type: String, trim: true, default: "" },
     description: { type: String, trim: true, maxlength: 500, default: "" },
   },
-  { timestamps: true }
+  { timestamps: true, toJSON: { getters: true }, id: false }
 );
 
 // Model adı "Event" → MongoDB'de collection adı "events"
