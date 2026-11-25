@@ -1,6 +1,19 @@
 import mongoose from "mongoose";
 import { Event } from "../models/event-model.js";
 
+// PATCH ile değiştirilemeyen alanlar
+const KORUNAN_ALANLAR = ["_id", "createdAt", "updatedAt", "__v"];
+
+// Aynı 404 tek yerde
+function notFound(res) {
+  return res.status(404).json({ error: { message: "Event not found" } });
+}
+
+// Schema kuralına uymayan veri (ValidationError) ya da çevrilemeyen değer (CastError) → 400
+function isBadInput(err) {
+  return err.name === "ValidationError" || err.name === "CastError";
+}
+
 // GET /events (?category=Atölye isteğe bağlı)
 export async function getEvents(req, res, next) {
   try {
@@ -16,26 +29,50 @@ export async function getEvents(req, res, next) {
 export async function getEventById(req, res, next) {
   try {
     // Geçersiz biçimli id ("yok") CastError → 500 olmasın, 404 dönsün
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ error: { message: "Event not found" } });
-    }
+    if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
     const event = await Event.findById(req.params.id);
-    if (!event) {
-      return res.status(404).json({ error: { message: "Event not found" } });
-    }
+    if (!event) return notFound(res);
     res.json(event);
   } catch (err) {
     next(err);
   }
 }
 
-// POST /events — doğrulamayı schema yapar, controller 400'e çevirir
+// POST /events: doğrulamayı schema yapar, controller 400'e çevirir
 export async function createEvent(req, res, next) {
   try {
     const event = await Event.create(req.body ?? {});
     res.status(201).json(event);
   } catch (err) {
-    if (err.name === "ValidationError") {
+    if (isBadInput(err)) {
+      return res.status(400).json({ error: { message: err.message } });
+    }
+    next(err);
+  }
+}
+
+// PATCH /events/:id: sadece gönderilen alanlar değişir
+export async function updateEvent(req, res, next) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
+    const body = req.body ?? {};
+    if (Object.keys(body).length === 0) {
+      return res.status(400).json({ error: { message: "Body is empty" } });
+    }
+    const korunan = Object.keys(body).filter((k) => KORUNAN_ALANLAR.includes(k));
+    if (korunan.length > 0) {
+      return res
+        .status(400)
+        .json({ error: { message: `${korunan.join(", ")} cannot be changed` } });
+    }
+    const event = await Event.findByIdAndUpdate(req.params.id, body, {
+      returnDocument: "after", // güncellenmiş kaydı döndür
+      runValidators: true, // schema kuralları burada da çalışsın
+    });
+    if (!event) return notFound(res);
+    res.json(event);
+  } catch (err) {
+    if (isBadInput(err)) {
       return res.status(400).json({ error: { message: err.message } });
     }
     next(err);
