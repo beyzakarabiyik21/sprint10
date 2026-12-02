@@ -4,6 +4,14 @@ import { connectDatabase } from "./config/database.js";
 
 const PORT = process.env.PORT || 3000;
 
+// Secret yoksa token imzalanamaz: hemen dur (yedek değer YOK)
+for (const key of ["JWT_SECRET", "JWT_EXPIRES_IN"]) {
+  if (!process.env[key]) {
+    console.error(`${key} tanımlı değil (.env dosyasını kontrol edin)`);
+    process.exit(1);
+  }
+}
+
 // Önce veritabanı, sonra sunucu
 try {
   await connectDatabase();

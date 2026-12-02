@@ -103,6 +103,30 @@ id'ler elle girilmez: 02 listedeki ilk `_id`'yi, 05 yeni oluşan kaydın `_id`'s
 
 Terminalden aynı test: `newman run https://webdersi.vercel.app/test.json`. Son çalıştırmanın sonucu `requests/run-results.json` dosyasındadır.
 
+## Sprint 10: Kayıt, giriş ve JWT
+
+`.env` dosyasına iki satır daha gerekir (`.env.example`'a bakın). Secret üretmek için:
+
+```
+node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+```
+
+`JWT_SECRET` ya da `JWT_EXPIRES_IN` yoksa sunucu açılmaz. Kodda yedek secret yoktur.
+
+| Endpoint | Token | Yanıt |
+| --- | --- | --- |
+| `POST /auth/register` | – | 201 kullanıcı; eksik alan / 6 karakterden kısa parola 400; aynı e-posta 409 |
+| `POST /auth/login` | – | 200 `{ token, user }`; yanlış parola ve olmayan e-posta aynı mesajla 401 |
+| `GET /auth/me` | ✓ | 200 token sahibi; token yok, bozuk, Bearer'sız, süresi dolmuş 401 |
+| `POST /events` | ✓ | 201; `owner` token'dan gelir, body'deki yok sayılır |
+| `PATCH /events/:id` | ✓ | 200 sahibi; başkası 403; `owner` değiştirilemez (400) |
+| `DELETE /events/:id` | ✓ | 204 sahibi; başkası 403 |
+| `GET /events…` | – | Sprint 9'daki gibi herkese açık |
+
+Parolalar bcrypt hash olarak `passwordHash` alanında durur; bu alan hiçbir yanıtta görünmez. Seed, rastgele parolalı bir seed kullanıcısı oluşturup örnek etkinliklerin sahibi yapar.
+
+`requests/sprint10-auth.json` (Kampüs API · Sprint 10): A ve B kullanıcısını kaydeder, giriş token'larını collection değişkenine (`tokenA`, `tokenB`) kaydeder ve sahiplik senaryosunu dener. Her çalıştırmada yeni e-postalar üretir. `npm run dev` açıkken: `npx newman run requests/sprint10-auth.json` → **22 istek, 41 test**.
+
 ## Klasör yapısı
 
 ```
@@ -110,14 +134,19 @@ backend/
   src/
     app.js                         Express uygulaması, middleware, route'ları bağlar
     server.js                      .env'i okur, önce veritabanına bağlanır, sonra portu dinler
-    seed.js                        npm run seed: koleksiyonu boşaltıp örnek veriyi ekler
+    seed.js                        npm run seed: etkinlik ve kullanıcıları boşaltır, seed kullanıcısı + örnek veriyi ekler
     utils/date.js                  "GG-AA-YYYY" ↔ Date çevirisi, bugünün başı
     config/database.js             MongoDB bağlantısı (URI .env'den)
-    models/event-model.js          Event schema'sı ve modeli
+    middleware/auth.js             Bearer token'ı doğrular (verify), req.user = { id }
+    models/user-model.js           User schema'sı (passwordHash yanıtlara girmez)
+    models/event-model.js          Event schema'sı ve modeli (owner → User)
     data/seed-events.js            6 örnek etkinlik (2'si geçmiş tarihli; id yok, MongoDB _id verir)
-    routes/event-routes.js         Hangi adres hangi fonksiyona gider
-    controllers/event-controller.js Event modeliyle okur/yazar, yanıtı döndürür
-  requests/kampus-api.json         Postman koleksiyonu (18 istek, 45 test)
+    routes/auth-routes.js          /auth/register, /auth/login, /auth/me
+    routes/event-routes.js         Hangi adres hangi fonksiyona gider (yazmalar auth ister)
+    controllers/auth-controller.js Kayıt, giriş (JWT), me
+    controllers/event-controller.js Event modeliyle okur/yazar, sahiplik kontrolü (403)
+  requests/kampus-api.json         Sprint 9 Postman koleksiyonu (18 istek, 45 test)
+  requests/sprint10-auth.json      Sprint 10 Postman koleksiyonu (22 istek, 41 test)
   requests/run-results.json        Son Runner/Newman sonucu
   .env.example
   .gitignore
